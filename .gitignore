@@ -1,0 +1,22 @@
+# --- Secrets (never push these) ---
+# The Supabase URL and key live in this file
+CoffeeApp/CoffeeApp/Shared/Utilities/Secrets.swift
+**/Secrets.swift
+.env
+.env.*
+*.xcconfig.local
+
+# --- Xcode: personal and generated files ---
+xcuserdata/
+*.xcuserstate
+*.xcscmblueprint
+DerivedData/
+build/
+.build/
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# --- macOS ---
+.DS_Store

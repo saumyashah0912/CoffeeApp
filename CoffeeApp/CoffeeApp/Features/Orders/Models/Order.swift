@@ -1,36 +1,42 @@
 import Foundation
 
-// One product inside an order. Saved as JSON in the "items" column.
-struct OrderItem: Codable {
-    var productId: String
-    var name: String
-    var size: String
-    var quantity: Int
-    var price: Int              // price of one
-    var details: String? = nil  // milk and add-ons, for example "Regular milk · Extra cocoa"
-
-    // Swift uses productId, the database column is product_id
-    enum CodingKeys: String, CodingKey {
-        case productId = "product_id"
-        case name, size, quantity, price, details
-    }
-}
-
-// One row of the "orders" table.
-// orderNumber and createdAt are filled in by Supabase, so they start empty.
-struct Order: Codable, Identifiable {
+// One row of the "orders" table. The database fills in every number
+// (order number, discount, tax, total and the delivery time), the app only shows them.
+struct Order: Decodable, Identifiable {
     var id: UUID
-    var userId: UUID
-    var items: [OrderItem]
+    var orderNumber: Int
+    var status: String              // "ordered" or "delivered"
+    var subtotal: Int
+    var couponCode: String?
+    var discount: Int
+    var tax: Int
     var total: Int
-    var orderNumber: Int? = nil
-    var createdAt: Date? = nil
+    var placedAt: Date
+    var deliveryMinutes: Int
+    var deliverAt: Date?
+    var deliveredAt: Date?
 
-    // Swift uses userId, the database column is user_id
+    // The items of the order. They live in the "cart_items" table, so we add them
+    // after loading the order. They are not part of the orders row.
+    var items: [CartItem] = []
+
+    // Swift uses camelCase, the database columns use snake_case
     enum CodingKeys: String, CodingKey {
-        case id, items, total
-        case userId = "user_id"
+        case id, status, subtotal, discount, tax, total
         case orderNumber = "order_number"
-        case createdAt = "created_at"
+        case couponCode = "coupon_code"
+        case placedAt = "placed_at"
+        case deliveryMinutes = "delivery_minutes"
+        case deliverAt = "deliver_at"
+        case deliveredAt = "delivered_at"
+    }
+
+    var isDelivered: Bool {
+        return status == "delivered"
+    }
+
+    // Shown next to the order in lists
+    var statusText: String {
+        return isDelivered ? "Delivered" : "On the way"
     }
 }

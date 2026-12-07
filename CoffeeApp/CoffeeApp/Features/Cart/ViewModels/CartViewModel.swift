@@ -2,17 +2,58 @@ import SwiftUI
 import Combine
 import Supabase
 
-// Everything about the cart: adding items, coupons, totals and placing the order.
-// One CartViewModel is shared by the whole app (see CoffeeApp.swift).
+// What we send to the database when adding something to the cart.
+// The database works out the price. Empty values (nil) are left out so the database uses its defaults.
+struct AddToCartParams: Encodable {
+    let productId: String
+    let size: String
+    let milk: String?
+    let addOns: [String]
+    let quantity: Int
+
+    enum CodingKeys: String, CodingKey {
+        case productId = "p_product_id"
+        case size = "p_size"
+        case milk = "p_milk"
+        case addOns = "p_add_ons"
+        case quantity = "p_quantity"
+    }
+}
+
+// What we send when placing the order: the coupon code, or null when there is none.
+struct PlaceOrderParams: Encodable {
+    let couponCode: String?
+
+    enum CodingKeys: String, CodingKey {
+        case couponCode = "p_coupon_code"
+    }
+
+    // encode a real "null" (not a missing key) when there is no coupon
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(couponCode, forKey: .couponCode)
+    }
+}
+
+// Everything about the cart: the lines (stored in Supabase), the coupon, the totals
+// and placing the order. One CartViewModel is shared by the whole app (see CoffeeApp.swift).
 @MainActor
 class CartViewModel: ObservableObject {
     @Published var items: [CartItem] = []
     @Published var appliedCoupon: Coupon?
-    @Published var couponError = ""
     @Published var errorMessage = ""
+
+    // The game can be played once per order. It is locked after a play and unlocked
+    // when an order is placed. Saved on the phone so closing the app doesn't reset it.
+    private static let gamePlayedKey = "beanTossPlayedSinceLastOrder"
+    @Published var hasPlayedGame = UserDefaults.standard.bool(forKey: CartViewModel.gamePlayedKey) {
+        didSet { UserDefaults.standard.set(hasPlayedGame, forKey: CartViewModel.gamePlayedKey) }
+    }
     private var isPlacingOrder = false
 
     // MARK: - Totals
+    // These are only a preview for the cart screen. When the order is placed,
+    // the database works out the real subtotal, discount, tax and total.
 
     var itemCount: Int {
         return items.reduce(0) { $0 + $1.quantity }
@@ -32,16 +73,6 @@ class CartViewModel: ObservableObject {
         return coupon.flatOff
     }
 
-    // The biggest saving any coupon would give on this cart (for the "save up to" hint)
-    var bestSaving: Int {
-        let savings = Coupon.all.filter { subtotal >= $0.minimumOrder }.map { coupon in
-            coupon.percentOff > 0
-                ? Int((Double(subtotal) * Double(coupon.percentOff) / 100).rounded())
-                : coupon.flatOff
-        }
-        return savings.max() ?? 0
-    }
-
     var hasDiscount: Bool {
         return discount > 0
     }
@@ -55,62 +86,115 @@ class CartViewModel: ObservableObject {
         return subtotal - discount + tax
     }
 
+    // MARK: - Loading the cart
+
+    // Reads the open cart lines (the ones not bought yet) from Supabase.
+    func load() async {
+        do {
+            items = try await supabase
+                .from("cart_items")
+                .select("*, products(*)")
+                .filter("order_id", operator: "is", value: "null")
+                .order("created_at", ascending: true)
+                .execute()
+                .value
+        } catch {
+            errorMessage = error.friendlyMessage
+            print("load cart error: \(error)")
+        }
+    }
+
+    // Forget everything on this phone, used when someone logs out.
+    func clear() {
+        items = []
+        appliedCoupon = nil
+        errorMessage = ""
+    }
+
     // MARK: - Changing the cart
 
     // Quick add (the + buttons) uses the smallest size and the regular milk.
     // The product screen passes the customer's own choices.
     func add(product: Product, size: ProductSize? = nil, milk: String? = nil,
              addOns: [AddOn] = [], quantity: Int = 1) {
-        let size = size ?? ProductSize.all[0]
-        let chosenMilk = product.supportsMilk ? (milk ?? MilkOption.all[0]) : nil
-        let chosenAddOns = product.isDrink ? addOns : []
+        Task {
+            await addToCart(product: product, size: size, milk: milk, addOns: addOns, quantity: quantity)
+        }
+    }
 
-        // same product with the same choices already in the cart? then just add more
-        if let index = items.firstIndex(where: {
-            $0.product.id == product.id && $0.size == size.name && $0.milk == chosenMilk && Set($0.addOns) == Set(chosenAddOns)
-        }) {
-            items[index].quantity = min(9, items[index].quantity + quantity)
-        } else {
-            let extras = chosenAddOns.reduce(0) { $0 + $1.price }
-            let newItem = CartItem(product: product, size: size.name, milk: chosenMilk, addOns: chosenAddOns,
-                                   quantity: min(9, quantity), unitPrice: product.finalPrice(for: size) + extras)
-            items.append(newItem)
+    // Same as add, but you can wait for it to finish.
+    func addToCart(product: Product, size: ProductSize? = nil, milk: String? = nil,
+                   addOns: [AddOn] = [], quantity: Int = 1) async {
+        let size = size ?? ProductSize.all[0]
+        let params = AddToCartParams(
+            productId: product.id,
+            size: product.isDrink ? size.name : "One size",
+            milk: product.supportsMilk ? (milk ?? MilkOption.all[0]) : nil,
+            addOns: product.isDrink ? addOns.map { $0.name }.sorted() : [],
+            quantity: min(9, max(1, quantity)))
+
+        do {
+            try await supabase.rpc("add_to_cart", params: params).execute()
+            errorMessage = ""
+            await load()
+        } catch {
+            errorMessage = error.friendlyMessage
+            print("add_to_cart error: \(error)")
         }
     }
 
     func increase(_ item: CartItem) {
-        if let index = items.firstIndex(where: { $0.id == item.id }) {
-            items[index].quantity = min(9, items[index].quantity + 1)
-        }
+        setQuantity(of: item, to: min(9, item.quantity + 1))
     }
 
     func decrease(_ item: CartItem) {
-        if let index = items.firstIndex(where: { $0.id == item.id }) {
-            items[index].quantity = max(1, items[index].quantity - 1)
+        setQuantity(of: item, to: max(1, item.quantity - 1))
+    }
+
+    // Shows the new number straight away, then saves it. If saving fails we reload the real cart.
+    private func setQuantity(of item: CartItem, to quantity: Int) {
+        guard quantity != item.quantity,
+              let index = items.firstIndex(where: { $0.id == item.id }) else { return }
+        items[index].quantity = quantity
+
+        Task {
+            do {
+                try await supabase
+                    .from("cart_items")
+                    .update(["quantity": quantity])
+                    .eq("id", value: item.id.uuidString)
+                    .execute()
+            } catch {
+                errorMessage = error.friendlyMessage
+                print("update quantity error: \(error)")
+                await load()
+            }
         }
     }
 
     func remove(_ item: CartItem) {
         items.removeAll { $0.id == item.id }
+
+        Task {
+            do {
+                try await supabase
+                    .from("cart_items")
+                    .delete()
+                    .eq("id", value: item.id.uuidString)
+                    .execute()
+            } catch {
+                errorMessage = error.friendlyMessage
+                print("remove item error: \(error)")
+                await load()
+            }
+        }
     }
 
     // MARK: - Coupons
 
-    // Returns true if the code was accepted
-    func applyCoupon(code: String) -> Bool {
-        let typed = code.trimmingCharacters(in: .whitespaces).uppercased()
-
-        guard let coupon = Coupon.all.first(where: { $0.code == typed }) else {
-            couponError = "That code doesn't exist."
-            return false
-        }
-        if subtotal < coupon.minimumOrder {
-            couponError = "Add ₹\(coupon.minimumOrder - subtotal) more to use \(coupon.code)."
-            return false
-        }
+    // A coupon won in the game
+    func applyGameCoupon(_ coupon: Coupon) {
         appliedCoupon = coupon
-        couponError = ""
-        return true
     }
 
     func removeCoupon() {
@@ -119,39 +203,30 @@ class CartViewModel: ObservableObject {
 
     // MARK: - Placing the order
 
-    // Saves the order in Supabase. Returns the saved order, or nil if it failed.
-    func placeOrder(userId: UUID) async -> Order? {
+    // Asks the database to place the order. It attaches the cart lines to a new order and
+    // works out the discount, tax, total and delivery time. Returns the order, or nil if it failed
+    // (then the cart stays exactly as it was).
+    func placeOrder() async -> Order? {
         // ignore a second slide while the first order is still being saved
         if isPlacingOrder { return nil }
         isPlacingOrder = true
         defer { isPlacingOrder = false }
         errorMessage = ""
 
-        // turn cart items into the simple items we store
-        let orderItems = items.map { item -> OrderItem in
-            // everything after the size, for example "Regular milk · Extra cocoa"
-            let details = item.detailText.components(separatedBy: " · ").dropFirst().joined(separator: " · ")
-            return OrderItem(productId: item.product.id, name: item.product.name, size: item.size,
-                             quantity: item.quantity, price: item.unitPrice, details: details.isEmpty ? nil : details)
-        }
-        let newOrder = Order(id: UUID(), userId: userId, items: orderItems, total: total)
-
         do {
-            // insert the order, then ask Supabase to send it back (it adds the order number)
-            let savedOrder: Order = try await supabase
-                .from("orders")
-                .insert(newOrder)
-                .select()
-                .single()
+            var order: Order = try await supabase
+                .rpc("place_order", params: PlaceOrderParams(couponCode: appliedCoupon?.code))
                 .execute()
                 .value
 
+            order.items = items         // the lines that were just bought
             items = []
             appliedCoupon = nil
-            return savedOrder
+            hasPlayedGame = false       // an order was placed, so the game is unlocked again
+            return order
         } catch {
-            errorMessage = "We couldn't place your order. Please try again."
-            print("placeOrder error: \(error)")
+            errorMessage = error.friendlyMessage
+            print("place_order error: \(error)")
             return nil
         }
     }

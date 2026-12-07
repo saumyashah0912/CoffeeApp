@@ -1,16 +1,30 @@
 import Foundation
 
-// One item on the menu (a drink or a snack).
-// "id" is also the name of its sticker image in Assets.xcassets.
-struct Product: Identifiable {
+// One item on the menu (a drink or a snack). Loaded from the "products" table in Supabase.
+// "id" is also the name of its sticker image in Assets.xcassets (used when imageUrl is empty).
+struct Product: Identifiable, Codable {
     let id: String
     let name: String
     let tagline: String
     let description: String
     let category: String        // Hot, Iced, Cold brew or Snacks
     let price: Int              // in rupees, for the smallest size
+    let sizePrices: [String: Int]?   // extra rupees per size, for example ["Medium": 30]. nil for snacks
     let rating: Double
     let tileColorHex: String    // background colour of the product card
+    let imageUrl: String?       // if set, shown instead of the local sticker
+    let isAvailable: Bool
+    let sortOrder: Int
+
+    // Swift uses camelCase, the database columns use snake_case
+    enum CodingKeys: String, CodingKey {
+        case id, name, tagline, description, category, price, rating
+        case sizePrices = "size_prices"
+        case tileColorHex = "tile_color"
+        case imageUrl = "image_url"
+        case isAvailable = "is_available"
+        case sortOrder = "sort_order"
+    }
 
     var isDrink: Bool {
         return category != "Snacks"
@@ -26,65 +40,30 @@ struct Product: Identifiable {
         return id == "cold-brew" ? "Slow steeped, over ice" : nil
     }
 
-    // Snacks have one price. Drinks cost more for bigger sizes.
+    // Snacks have one price. Drinks cost price + the extra for their size (0 if the size is missing).
+    // This is only for showing the price on screen. The database sets the real price.
     func finalPrice(for size: ProductSize) -> Int {
         if isDrink {
-            return price + size.extraPrice
+            return price + (sizePrices?[size.name] ?? 0)
         }
         return price
     }
-
-    // Look up a product by its id, for example "cappuccino"
-    static func find(_ id: String) -> Product? {
-        return all.first { $0.id == id }
-    }
-
-    // All the products. Later we can load these from Supabase instead.
-    static let all: [Product] = [
-        Product(id: "cappuccino", name: "Cappuccino", tagline: "Espresso & foam",
-                description: "Double espresso under a thick cap of steamed milk foam. Classic, balanced and creamy.",
-                category: "Hot", price: 319, rating: 4.9, tileColorHex: "FFE066"),
-        Product(id: "americano", name: "Americano", tagline: "Bold & clean",
-                description: "Espresso topped up with hot water. A bold, clean cup with a light crema.",
-                category: "Hot", price: 259, rating: 4.7, tileColorHex: "FFC4A8"),
-        Product(id: "iced-latte", name: "Iced latte", tagline: "Milk over ice",
-                description: "Espresso poured over cold milk and ice. Smooth, mellow and easy to sip.",
-                category: "Iced", price: 349, rating: 4.8, tileColorHex: "BFF2CF"),
-        Product(id: "cold-brew", name: "Cold brew", tagline: "Slow steeped",
-                description: "Coarse grounds steeped slowly for hours. Low acidity and naturally sweet, served over ice.",
-                category: "Cold brew", price: 299, rating: 4.8, tileColorHex: "D8C8FF"),
-        Product(id: "iced-mocha", name: "Iced mocha", tagline: "Choc, cream & espresso",
-                description: "Espresso, chocolate and cold milk over ice, finished with whipped cream.",
-                category: "Iced", price: 379, rating: 4.9, tileColorHex: "FFCFE0"),
-        Product(id: "croissant", name: "Butter croissant", tagline: "Flaky & warm",
-                description: "Buttery laminated pastry baked through the morning. Flaky outside, soft inside.",
-                category: "Snacks", price: 189, rating: 4.8, tileColorHex: "E4FB8E"),
-        Product(id: "cookie", name: "Choco cookie", tagline: "Gooey chips",
-                description: "Chewy cookie loaded with dark chocolate chunks and still gooey in the middle.",
-                category: "Snacks", price: 129, rating: 4.7, tileColorHex: "FFC4A8"),
-        Product(id: "muffin", name: "Blueberry muffin", tagline: "Baked this morning",
-                description: "Soft vanilla muffin packed with blueberries under a golden crown.",
-                category: "Snacks", price: 169, rating: 4.6, tileColorHex: "D8C8FF"),
-        Product(id: "donut", name: "Sprinkle donut", tagline: "Pink glaze",
-                description: "Ring donut with a pink strawberry glaze and rainbow sprinkles.",
-                category: "Snacks", price: 149, rating: 4.7, tileColorHex: "BFF2CF")
-    ]
 }
 
-// Drink sizes. "extraPrice" is added to the drink's base price.
+// Drink sizes. The extra price for each size comes from the product (see sizePrices).
 struct ProductSize {
     let name: String
-    let extraPrice: Int
     let volume: String
 
     static let all = [
-        ProductSize(name: "Small", extraPrice: 0, volume: "240 ml"),
-        ProductSize(name: "Medium", extraPrice: 30, volume: "350 ml"),
-        ProductSize(name: "Large", extraPrice: 60, volume: "470 ml")
+        ProductSize(name: "Small", volume: "240 ml"),
+        ProductSize(name: "Medium", volume: "350 ml"),
+        ProductSize(name: "Large", volume: "470 ml")
     ]
 }
 
 // An extra the customer can tick on a drink, for example "Extra cocoa +₹20".
+// The names and prices match the "add_ons" table. The database does the real pricing.
 struct AddOn: Identifiable, Hashable {
     let name: String
     let price: Int
