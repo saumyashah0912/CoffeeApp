@@ -35,8 +35,18 @@ struct CartView: View {
                 slideToPay
             }
         }
-        .fullScreenCover(isPresented: $showGame) {
+        // when the game screen closes, check this order's play again (a game that was quit
+        // half way is saved as used up, a finished one shows its coupon)
+        .fullScreenCover(isPresented: $showGame, onDismiss: {
+            Task {
+                await cart.loadOpenGame()
+            }
+        }) {
             GameFlowView()
+        }
+        // every time the cart opens, read this order's play from the database
+        .task {
+            await cart.loadOpenGame()
         }
         .fullScreenCover(item: $placedOrder) { order in
             OrderPlacedView(order: order, selectedTab: $selectedTab)

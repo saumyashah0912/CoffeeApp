@@ -43,28 +43,34 @@ class CartViewModel: ObservableObject {
     @Published var appliedCoupon: Coupon?
     @Published var errorMessage = ""
 
-    // The game can be played once per order. It is locked after a play and unlocked
-    // when an order is placed. Saved on the phone so closing the app doesn't reset it.
-    private static let gamePlayedKey = "beanTossPlayedSinceLastOrder"
-    @Published var hasPlayedGame = UserDefaults.standard.bool(forKey: CartViewModel.gamePlayedKey) {
-        didSet { UserDefaults.standard.set(hasPlayedGame, forKey: CartViewModel.gamePlayedKey) }
-    }
     private var isPlacingOrder = false
 
-    // The coupon won in the game. It is kept until the order is placed, so the customer can
-    // remove it from the cart and apply it again. Saved on the phone like hasPlayedGame.
-    private static let wonCouponKey = "beanTossWonCoupon"
-    @Published var wonCoupon: Coupon? {
-        didSet { UserDefaults.standard.set(wonCoupon?.code, forKey: CartViewModel.wonCouponKey) }
+    // MARK: - The Bean Toss game
+    // The database is the boss here. When a game ends we record the score with record_game_result,
+    // and the database answers with the coupon the player earned. One open play per order.
+
+    // This order's open play (nil = not played yet). The coupon you won comes from it.
+    @Published var gameResult: GameResult?
+    // Shown on the result screen if the score could not be saved
+    @Published var gameError = ""
+
+    // The game was started but its result is not saved yet. Remembered on the phone, so quitting
+    // or force-quitting in the middle of a game still uses up the play (see loadOpenGame).
+    private static let gameStartedKey = "beanTossGameStarted"
+    @Published var gameStarted = UserDefaults.standard.bool(forKey: CartViewModel.gameStartedKey) {
+        didSet { UserDefaults.standard.set(gameStarted, forKey: CartViewModel.gameStartedKey) }
+    }
+    private var isRecordingGame = false
+
+    // Already played for this order? Then the game is locked until an order is placed.
+    var hasPlayedGame: Bool {
+        return gameResult != nil || gameStarted
     }
 
-    init() {
-        // coming back to the app: a won coupon is applied again
-        if let code = UserDefaults.standard.string(forKey: CartViewModel.wonCouponKey),
-           let coupon = Coupon.gameCoupon(code: code) {
-            wonCoupon = coupon
-            appliedCoupon = coupon
-        }
+    // The coupon this play earned. It stays available until the order is placed, so the
+    // customer can remove it from the cart and apply it again.
+    var wonCoupon: Coupon? {
+        return gameResult?.coupon
     }
 
     // MARK: - Totals
@@ -124,6 +130,9 @@ class CartViewModel: ObservableObject {
     func clear() {
         items = []
         appliedCoupon = nil
+        gameResult = nil
+        gameStarted = false
+        gameError = ""
         errorMessage = ""
     }
 
@@ -208,12 +217,6 @@ class CartViewModel: ObservableObject {
 
     // MARK: - Coupons
 
-    // A coupon won in the game
-    func applyGameCoupon(_ coupon: Coupon) {
-        wonCoupon = coupon
-        appliedCoupon = coupon
-    }
-
     // Takes the coupon off the cart. The customer still owns it (wonCoupon) until they order.
     func removeCoupon() {
         appliedCoupon = nil
@@ -222,6 +225,77 @@ class CartViewModel: ObservableObject {
     // Puts the won coupon back on the cart
     func reapplyWonCoupon() {
         appliedCoupon = wonCoupon
+    }
+
+    // MARK: - Recording the game
+
+    // Called when the game ends. The database works out the coupon from the score.
+    // Afterwards gameResult holds the play, and the coupon (if any) is applied to the cart.
+    func recordGameResult(score: Int) async {
+        isRecordingGame = true
+        defer { isRecordingGame = false }
+        gameError = ""
+
+        do {
+            let result: GameResult = try await supabase
+                .rpc("record_game_result", params: ["p_score": score])
+                .execute()
+                .value
+            showOpenGame(result)
+        } catch {
+            print("record_game_result error: \(error)")
+            // Most likely "You have already played...": then the saved play is the real one.
+            if let saved = try? await fetchOpenGame() {
+                showOpenGame(saved)
+            } else {
+                gameError = error.friendlyMessage
+            }
+        }
+    }
+
+    // Reads this order's open play (the row in game_rewards that has no order yet).
+    // Run when the app starts, when the cart screen opens and when the game screen closes.
+    func loadOpenGame() async {
+        if isRecordingGame { return }       // a result is being saved right now
+
+        do {
+            if let open = try await fetchOpenGame() {
+                showOpenGame(open)
+            } else if gameStarted {
+                // A game was started but never finished (the player quit). The play is used up,
+                // so save it with a score of 0.
+                await recordGameResult(score: 0)
+            } else {
+                gameResult = nil
+            }
+        } catch {
+            print("load open game error: \(error)")
+        }
+    }
+
+    // The newest play that has not been used by an order yet (nil if there is none)
+    private func fetchOpenGame() async throws -> GameResult? {
+        let plays: [GameResult] = try await supabase
+            .from("game_rewards")
+            .select()
+            .filter("order_id", operator: "is", value: "null")
+            .order("created_at", ascending: false)
+            .limit(1)
+            .execute()
+            .value
+        return plays.first
+    }
+
+    // Remembers the play and puts its coupon on the cart (only the first time we see this play,
+    // so a coupon the customer removed does not jump back by itself).
+    private func showOpenGame(_ result: GameResult) {
+        let isNewPlay = gameResult?.id != result.id
+        gameResult = result
+        gameStarted = false
+        gameError = ""
+        if isNewPlay {
+            appliedCoupon = result.coupon
+        }
     }
 
     // MARK: - Placing the order
@@ -236,17 +310,22 @@ class CartViewModel: ObservableObject {
         defer { isPlacingOrder = false }
         errorMessage = ""
 
+        // the coupon code we send (nil when there is none). The database only accepts a BEAN
+        // code if the open play earned exactly that code, otherwise the discount is 0.
+        let sentCode = appliedCoupon?.code
+
         do {
             var order: Order = try await supabase
-                .rpc("place_order", params: PlaceOrderParams(couponCode: appliedCoupon?.code))
+                .rpc("place_order", params: PlaceOrderParams(couponCode: sentCode))
                 .execute()
                 .value
 
             order.items = items         // the lines that were just bought
+            order.couponRequested = sentCode
             items = []
             appliedCoupon = nil
-            wonCoupon = nil             // the coupon is used up
-            hasPlayedGame = false       // an order was placed, so the game is unlocked again
+            gameResult = nil            // placing an order closes the open play,
+            gameStarted = false         // so the game can be played again
             return order
         } catch {
             errorMessage = error.friendlyMessage

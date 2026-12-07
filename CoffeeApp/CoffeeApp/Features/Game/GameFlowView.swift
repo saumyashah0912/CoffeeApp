@@ -1,7 +1,8 @@
 import SwiftUI
 
 // The whole game journey: intro screen -> 5 throws -> result screen.
-// Shown full screen from the cart. A won coupon is applied to the cart from the result screen.
+// Shown full screen from the cart. When the throws are over the score is saved in the database
+// (cart.recordGameResult), which answers with the coupon. That coupon is put on the cart.
 struct GameFlowView: View {
     @EnvironmentObject var cart: CartViewModel
     @Environment(\.dismiss) var dismiss
@@ -21,7 +22,11 @@ struct GameFlowView: View {
         case .playing:
             ZStack(alignment: .topLeading) {
                 BeanTossView { score in
-                    stage = .result(score: score)
+                    // save the score first, then show the result the database gave back
+                    Task {
+                        await cart.recordGameResult(score: score)
+                        stage = .result(score: cart.gameResult?.score ?? score)
+                    }
                 }
 
                 closeButton
@@ -93,12 +98,12 @@ struct GameFlowView: View {
                     }
                 }
 
-                Text("Every play wins at least 5% off. One play per order, it unlocks again after you place an order.")
+                Text("Score 20 or more to win a discount. One play per order, it unlocks again after you place an order.")
                     .font(.dm(12, .medium))
                     .foregroundColor(.mutedText)
 
                 PrimaryButton(title: "let's play") {
-                    cart.hasPlayedGame = true       // the play is used up as soon as it starts
+                    cart.gameStarted = true         // the play is used up as soon as it starts
                     stage = .playing
                 }
                 .padding(.top, 8)
@@ -118,7 +123,8 @@ struct GameFlowView: View {
     // MARK: - Result
 
     func resultScreen(score: Int) -> some View {
-        let reward = Coupon.gameReward(forScore: score)
+        // the coupon the database gave for this play (nil when the score was below 20)
+        let reward = cart.wonCoupon
 
         return VStack(spacing: 0) {
             ZStack {
@@ -164,7 +170,22 @@ struct GameFlowView: View {
             .frame(maxHeight: .infinity)
 
             VStack(alignment: .leading, spacing: 14) {
-                if let reward {
+                if cart.gameResult == nil {
+                    // the score could not be saved (for example no internet)
+                    Text("couldn't save your score")
+                        .font(.heading(30)).tracking(-0.9)
+                        .foregroundColor(.ink)
+                    Text(cart.gameError.isEmpty ? "Check your connection and try again." : cart.gameError)
+                        .font(.dm(15))
+                        .foregroundColor(.mutedText)
+
+                    PrimaryButton(title: "try again") {
+                        Task {
+                            await cart.recordGameResult(score: score)
+                            stage = .result(score: cart.gameResult?.score ?? score)
+                        }
+                    }
+                } else if let reward {
                     Text("YOU UNLOCKED")
                         .font(.dm(12, .heavy)).tracking(1)
                         .foregroundColor(.ink)
@@ -189,13 +210,23 @@ struct GameFlowView: View {
                     .background(Color.lime)
                     .clipShape(RoundedRectangle(cornerRadius: 28))
 
-                    Text(score >= 20
-                         ? "\(reward.code) is applied to your cart. Nice catching."
-                         : "\(reward.code) is applied to your cart. Score 20 or more next time for a bigger discount.")
+                    Text("\(reward.code) is applied to your cart. Nice catching.")
                         .font(.dm(15))
                         .foregroundColor(.mutedText)
 
                     PrimaryButton(title: "back to my cart") {
+                        dismiss()
+                    }
+                } else {
+                    // score below 20: no coupon this time, but the play still counts for this order
+                    Text(score >= GameConfig.pointsPerHit ? "so close!" : "next time!")
+                        .font(.heading(34)).tracking(-1.02)
+                        .foregroundColor(.ink)
+                    Text("Score 20 or more to unlock a discount. You can play again after your next order.")
+                        .font(.dm(15))
+                        .foregroundColor(.mutedText)
+
+                    PrimaryButton(title: "back to cart") {
                         dismiss()
                     }
                 }
@@ -204,12 +235,6 @@ struct GameFlowView: View {
             .background(Color.appBackground)
         }
         .background(Color.appBackground.ignoresSafeArea())
-        // The won coupon goes straight onto the cart, so the cart shows "coupon applied".
-        .onAppear {
-            if let reward {
-                cart.applyGameCoupon(reward)
-            }
-        }
     }
 
     // The cheer (or the pat on the back) shown on the result screen

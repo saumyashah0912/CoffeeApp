@@ -20,6 +20,10 @@ struct Order: Decodable, Identifiable {
     // after loading the order. They are not part of the orders row.
     var items: [CartItem] = []
 
+    // The coupon code the app sent when placing the order (not stored in the database).
+    // If this is set but couponCode is nil, the database did not accept the coupon.
+    var couponRequested: String? = nil
+
     // Swift uses camelCase, the database columns use snake_case
     enum CodingKeys: String, CodingKey {
         case id, status, subtotal, discount, tax, total

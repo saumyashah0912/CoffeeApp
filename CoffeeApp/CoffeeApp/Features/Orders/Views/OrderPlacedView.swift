@@ -214,6 +214,13 @@ struct OrderPlacedView: View {
                     Spacer()
                     Text("−₹\(order.discount)").font(.dm(14, .bold))
                 }
+            } else if order.couponRequested != nil && order.couponCode == nil {
+                // we sent a coupon but the database did not accept it
+                HStack {
+                    Text("coupon").foregroundColor(.mutedText)
+                    Spacer()
+                    Text("not applied").font(.dm(14, .bold))
+                }
             }
             DashedDivider()
             HStack(alignment: .firstTextBaseline) {

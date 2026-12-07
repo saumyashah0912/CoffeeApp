@@ -23,6 +23,7 @@ class OrderTracker: ObservableObject {
                 .execute()
                 .value
             latest.items = order.items
+            latest.couponRequested = order.couponRequested
             order = latest
         } catch {
             print("refresh order error: \(error)")

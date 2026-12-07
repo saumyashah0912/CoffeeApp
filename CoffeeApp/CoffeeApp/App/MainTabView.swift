@@ -29,10 +29,11 @@ struct MainTabView: View {
                 }
             }
         }
-        // once the user is logged in: load the menu and their open cart from Supabase
+        // once the user is logged in: load the menu, their open cart and this order's game play
         .task {
             await products.load()
             await cart.load()
+            await cart.loadOpenGame()
         }
     }
 }
