@@ -2,6 +2,7 @@ import SwiftUI
 
 struct MenuView: View {
     @StateObject var viewModel = MenuViewModel()
+    @EnvironmentObject var store: ProductStore
 
     let columns = [
         GridItem(.flexible(), spacing: 12),
@@ -69,15 +70,42 @@ struct MenuView: View {
     }
 
     var productGrid: some View {
-        VStack {
-            if viewModel.filteredProducts.isEmpty {
+        let shown = viewModel.filteredProducts(from: store.products)
+
+        return VStack {
+            if store.products.isEmpty && store.isLoading {
+                ProgressView()
+                    .padding(.top, 40)
+            } else if store.products.isEmpty {
+                // the menu could not be loaded: say why and let the customer try again
+                VStack(spacing: 12) {
+                    Text(store.errorMessage.isEmpty ? "The menu is empty right now." : store.errorMessage)
+                        .font(.dm(15))
+                        .foregroundColor(.mutedText)
+                        .multilineTextAlignment(.center)
+                    Button {
+                        Task {
+                            await store.load()
+                        }
+                    } label: {
+                        Text("try again")
+                            .font(.dm(14, .bold))
+                            .foregroundColor(.cream)
+                            .padding(.horizontal, 24)
+                            .frame(height: 44)
+                            .background(Color.ink)
+                            .clipShape(Capsule())
+                    }
+                }
+                .padding(.top, 40)
+            } else if shown.isEmpty {
                 Text("Nothing matches your search.")
                     .font(.dm(15))
                     .foregroundColor(.mutedText)
                     .padding(.top, 40)
             } else {
                 LazyVGrid(columns: columns, spacing: 12) {
-                    ForEach(viewModel.filteredProducts) { product in
+                    ForEach(shown) { product in
                         ProductCard(product: product)
                     }
                 }

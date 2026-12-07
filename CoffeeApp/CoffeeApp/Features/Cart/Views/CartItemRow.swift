@@ -10,7 +10,7 @@ struct CartItemRow: View {
             // sticker on its colour tile
             ZStack {
                 RoundedRectangle(cornerRadius: 22).fill(Color(hex: item.product.tileColorHex))
-                DrinkSticker(productId: item.product.id)
+                DrinkSticker(productId: item.product.id, imageUrl: item.product.imageUrl)
                     .padding(6)
             }
             .frame(width: 84, height: 84)

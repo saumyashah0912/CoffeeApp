@@ -56,11 +56,19 @@ class LoginViewModel: ObservableObject {
     func verifyCode() async -> Bool {
         isLoading = true
         errorMessage = ""
+        // 1) check the code. If it is wrong, this throws an error.
         do {
-            // if the code is wrong, this line throws an error
             try await supabase.auth.verifyOTP(phone: fullPhone, token: code, type: .sms)
+        } catch {
+            errorMessage = "The code is incorrect, please try again."
+            print("verifyCode error: \(error)")
+            isLoading = false
+            return false
+        }
 
-            // the user is now logged in, so save their name + number in our table
+        // 2) the user is now logged in. A new number gets a new row in "users"
+        //    (an existing number just keeps its row, with the name updated).
+        do {
             let session = try await supabase.auth.session
             let newUser = UserProfile(id: session.user.id, name: trimmedName, phone: fullPhone)
             try await supabase.from("users").upsert(newUser).execute()
@@ -68,8 +76,8 @@ class LoginViewModel: ObservableObject {
             isLoading = false
             return true
         } catch {
-            errorMessage = "That code didn't work. Please try again."
-            print("verifyCode error: \(error)")
+            errorMessage = "We couldn't save your profile. Please try again."
+            print("save user error: \(error)")
             isLoading = false
             return false
         }

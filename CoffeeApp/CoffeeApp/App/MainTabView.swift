@@ -6,6 +6,8 @@ import SwiftUI
 // and because it is pushed on top of this screen, the tab bar is hidden there.
 struct MainTabView: View {
     @State var selectedTab: AppTab = .home
+    @EnvironmentObject var cart: CartViewModel
+    @EnvironmentObject var products: ProductStore
 
     var body: some View {
         NavigationStack {
@@ -26,6 +28,11 @@ struct MainTabView: View {
                     FloatingTabBar(selectedTab: $selectedTab)
                 }
             }
+        }
+        // once the user is logged in: load the menu and their open cart from Supabase
+        .task {
+            await products.load()
+            await cart.load()
         }
     }
 }

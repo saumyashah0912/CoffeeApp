@@ -15,7 +15,7 @@ struct ProductCard: View {
                     ZStack {
                         RoundedRectangle(cornerRadius: 22).fill(Color(hex: product.tileColorHex))
                         Circle().fill(Color.white.opacity(0.42)).frame(width: 84, height: 84)
-                        DrinkSticker(productId: product.id)
+                        DrinkSticker(productId: product.id, imageUrl: product.imageUrl)
                             .padding(14)
                     }
                     .frame(height: 124)

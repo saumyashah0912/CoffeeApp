@@ -3,6 +3,7 @@ import SwiftUI
 struct HomeView: View {
     @StateObject var viewModel = HomeViewModel()
     @EnvironmentObject var cart: CartViewModel
+    @EnvironmentObject var store: ProductStore
     @Binding var selectedTab: AppTab
 
     var body: some View {
@@ -117,7 +118,7 @@ struct HomeView: View {
     var bentoRow: some View {
         HStack(spacing: 12) {
             streakCard
-            if let usual = viewModel.usualProduct {
+            if let usual = viewModel.usualProduct(in: store.products) {
                 usualCard(usual)
             }
         }
@@ -179,7 +180,7 @@ struct HomeView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            DrinkSticker(productId: usual.id)
+            DrinkSticker(productId: usual.id, imageUrl: usual.imageUrl)
                 .frame(width: 80, height: 80)
                 .rotationEffect(.degrees(8))
                 .offset(x: 8, y: -6)
@@ -212,7 +213,7 @@ struct HomeView: View {
     var suggestionsRow: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 12) {
-                ForEach(viewModel.suggestions) { product in
+                ForEach(viewModel.suggestions(in: store.products)) { product in
                     ProductCard(product: product)
                         .frame(width: 160)
                 }

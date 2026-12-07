@@ -78,7 +78,7 @@ struct ProductDetailView: View {
         ZStack {
             Color(hex: product.tileColorHex)
             Circle().fill(Color.white.opacity(0.42)).frame(width: 260, height: 260)
-            DrinkSticker(productId: product.id)
+            DrinkSticker(productId: product.id, imageUrl: product.imageUrl)
                 .frame(width: 230, height: 230)
                 .padding(.top, 30)
         }

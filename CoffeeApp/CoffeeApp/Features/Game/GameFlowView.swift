@@ -13,7 +13,6 @@ struct GameFlowView: View {
     }
 
     @State private var stage: Stage = .intro
-    @State private var round = 0            // changes on "play again" so the game starts fresh
 
     var body: some View {
         switch stage {
@@ -24,7 +23,6 @@ struct GameFlowView: View {
                 BeanTossView { score in
                     stage = .result(score: score)
                 }
-                .id(round)
 
                 closeButton
                     .padding(.leading, 16)
@@ -41,6 +39,7 @@ struct GameFlowView: View {
         VStack(spacing: 0) {
             ZStack {
                 Color.tileLilac
+                GameDecor()
                 VStack {
                     HStack {
                         Button { dismiss() } label: {
@@ -61,9 +60,7 @@ struct GameFlowView: View {
                             .clipShape(Capsule())
                     }
                     Spacer()
-                    CoffeeBeanView()
-                        .scaleEffect(2.4)
-                        .rotationEffect(.degrees(-25))
+                    CupWithBeans()
                     Spacer()
                 }
                 .padding(24)
@@ -81,7 +78,7 @@ struct GameFlowView: View {
 
                 // 20, 30, 40, 50 -> 10%, 15%, 20%, 30%
                 HStack(spacing: 8) {
-                    ForEach(Array(Coupon.gameTiers.reversed().enumerated()), id: \.offset) { index, tier in
+                    ForEach(Array(Coupon.gameTiers.filter { $0.minScore > 0 }.reversed().enumerated()), id: \.offset) { index, tier in
                         VStack(alignment: .leading, spacing: 2) {
                             Text("\(tier.percent)%")
                                 .font(.heading(22)).tracking(-0.66)
@@ -96,7 +93,12 @@ struct GameFlowView: View {
                     }
                 }
 
+                Text("Every play wins at least 5% off. One play per order, it unlocks again after you place an order.")
+                    .font(.dm(12, .medium))
+                    .foregroundColor(.mutedText)
+
                 PrimaryButton(title: "let's play") {
+                    cart.hasPlayedGame = true       // the play is used up as soon as it starts
                     stage = .playing
                 }
                 .padding(.top, 8)
@@ -120,15 +122,34 @@ struct GameFlowView: View {
 
         return VStack(spacing: 0) {
             ZStack {
-                (reward == nil ? Color.tileLilac : Color.tileYellow)
+                (score >= 20 ? Color.tileYellow : Color.tileLilac)
+                GameDecor(lively: score >= 20)
                 VStack(spacing: 4) {
                     Spacer()
+                    Text(headline(for: score))
+                        .font(.heading(30)).tracking(-0.9)
+                        .foregroundColor(.ink)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 6)
+                        .background(Color.lime)
+                        .clipShape(Capsule())
+                        .padding(.bottom, 10)
                     Text("YOU SCORED")
                         .font(.dm(13, .heavy)).tracking(1.5)
                         .foregroundColor(.ink)
                     Text("\(score)")
                         .font(.heading(120)).tracking(-3.6)
                         .foregroundColor(.ink)
+                    // one star for every bean that landed in the cup
+                    HStack(spacing: 8) {
+                        ForEach(0..<GameConfig.maxAttempts, id: \.self) { index in
+                            Image(systemName: "star.fill")
+                                .font(.system(size: 26))
+                                .foregroundColor(index < score / GameConfig.pointsPerHit ? Color.tomato : Color.white.opacity(0.7))
+                        }
+                    }
+                    .padding(.top, 4)
                     Spacer()
                 }
                 VStack {
@@ -168,46 +189,39 @@ struct GameFlowView: View {
                     .background(Color.lime)
                     .clipShape(RoundedRectangle(cornerRadius: 28))
 
-                    let saving = Int((Double(cart.subtotal) * Double(reward.percentOff) / 100).rounded())
-                    Text("That takes ₹\(saving) off your cart. Nice catching.")
+                    Text(score >= 20
+                         ? "\(reward.code) is applied to your cart. Nice catching."
+                         : "\(reward.code) is applied to your cart. Score 20 or more next time for a bigger discount.")
                         .font(.dm(15))
                         .foregroundColor(.mutedText)
 
-                    PrimaryButton(title: "apply to my cart") {
-                        cart.applyGameCoupon(reward)
+                    PrimaryButton(title: "back to my cart") {
                         dismiss()
                     }
-                } else {
-                    Text("so close!")
-                        .font(.heading(34)).tracking(-1.02)
-                        .foregroundColor(.ink)
-                    Text("Score \(Coupon.gameTiers.last?.minScore ?? 20) or more to unlock a discount. Give it another go.")
-                        .font(.dm(15))
-                        .foregroundColor(.mutedText)
-
-                    PrimaryButton(title: "play again") {
-                        playAgain()
-                    }
-                }
-
-                if reward != nil {
-                    Button("play again") { playAgain() }
-                        .font(.dm(14, .bold))
-                        .foregroundColor(.ink)
-                        .underline()
-                        .frame(maxWidth: .infinity)
-                } else {
-                    Button("back to cart") { dismiss() }
-                        .font(.dm(14, .bold))
-                        .foregroundColor(.ink)
-                        .underline()
-                        .frame(maxWidth: .infinity)
                 }
             }
             .padding(24)
             .background(Color.appBackground)
         }
         .background(Color.appBackground.ignoresSafeArea())
+        // The won coupon goes straight onto the cart, so the cart shows "coupon applied".
+        .onAppear {
+            if let reward {
+                cart.applyGameCoupon(reward)
+            }
+        }
+    }
+
+    // The cheer (or the pat on the back) shown on the result screen
+    func headline(for score: Int) -> String {
+        switch score {
+        case 50...: return "hurrah! perfect score!"
+        case 40...: return "hurrah! amazing!"
+        case 30...: return "great catching!"
+        case 20...: return "nice one!"
+        case 10...: return "you were close!"
+        default: return "better luck next time!"
+        }
     }
 
     // MARK: - Pieces
@@ -221,10 +235,5 @@ struct GameFlowView: View {
                 .background(Color.white)
                 .clipShape(Circle())
         }
-    }
-
-    func playAgain() {
-        round += 1
-        stage = .playing
     }
 }

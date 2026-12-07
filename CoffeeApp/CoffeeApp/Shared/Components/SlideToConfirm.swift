@@ -117,40 +117,104 @@ struct SlideToConfirm: View {
     }
 }
 
-// The small dark rocket drawn on the handle (pointing right, with a red fin).
+// The little rocket on the handle, pointing right: white body with a red nose cone,
+// a round window, two swept-back red fins and an engine nozzle, all with ink outlines.
+// Every shape is drawn in the same 36 x 24 box, using 0...1 coordinates.
 struct RocketIcon: View {
+    private let width: CGFloat = 36
+    private let height: CGFloat = 24
+
     var body: some View {
         ZStack {
-            // fins
-            Triangle()
-                .fill(Color.tomato)
-                .frame(width: 12, height: 20)
-                .offset(x: -3)
+            // fins (behind the body): one on top, the same one flipped below
+            finView
+            finView.scaleEffect(CGSize(width: 1, height: -1))
+
+            // engine nozzle at the tail
+            NozzleShape().fill(Color.ink)
+
             // body
-            Capsule()
-                .fill(Color.ink)
-                .frame(width: 22, height: 12)
-            // nose
-            Triangle()
-                .fill(Color.ink)
-                .frame(width: 8, height: 12)
-                .rotationEffect(.degrees(90))
-                .offset(x: 13)
-            // window
+            BodyShape().fill(Color.white)
+
+            // red nose cone: the same body shape, only the front part shows
+            BodyShape()
+                .fill(Color.tomato)
+                .mask(
+                    HStack(spacing: 0) {
+                        Color.clear.frame(width: width * 0.70)
+                        Color.black
+                    }
+                )
+
+            // a thin stripe near the tail
+            Rectangle()
+                .fill(Color.tileLilac)
+                .frame(width: 4, height: height * 0.52)
+                .offset(x: -width * 0.20)
+
+            // outline of the body
+            BodyShape().stroke(Color.ink, style: StrokeStyle(lineWidth: 1.4, lineJoin: .round))
+
+            // round window
             Circle()
                 .fill(Color.lime)
-                .frame(width: 5, height: 5)
-                .offset(x: 2)
+                .overlay(Circle().stroke(Color.ink, lineWidth: 1.3))
+                .frame(width: 8, height: 8)
+                .offset(x: width * 0.06)
         }
-        .frame(width: 30, height: 24)
+        .frame(width: width, height: height)
     }
 
-    private struct Triangle: Shape {
+    // one fin with its outline
+    private var finView: some View {
+        ZStack {
+            FinShape().fill(Color.tomato)
+            FinShape().stroke(Color.ink, style: StrokeStyle(lineWidth: 1.2, lineJoin: .round))
+        }
+    }
+
+    // a point inside the rect, using 0...1 coordinates
+    private static func point(_ x: CGFloat, _ y: CGFloat, in rect: CGRect) -> CGPoint {
+        return CGPoint(x: rect.minX + x * rect.width, y: rect.minY + y * rect.height)
+    }
+
+    // the rocket body: flat tail, long curved nose
+    private struct BodyShape: Shape {
         func path(in rect: CGRect) -> Path {
             var path = Path()
-            path.move(to: CGPoint(x: rect.minX, y: rect.minY))
-            path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
-            path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+            path.move(to: RocketIcon.point(0.20, 0.24, in: rect))
+            path.addLine(to: RocketIcon.point(0.52, 0.24, in: rect))
+            path.addQuadCurve(to: RocketIcon.point(1.0, 0.50, in: rect),
+                              control: RocketIcon.point(0.86, 0.24, in: rect))
+            path.addQuadCurve(to: RocketIcon.point(0.52, 0.76, in: rect),
+                              control: RocketIcon.point(0.86, 0.76, in: rect))
+            path.addLine(to: RocketIcon.point(0.20, 0.76, in: rect))
+            path.closeSubpath()
+            return path
+        }
+    }
+
+    // the top fin, swept back
+    private struct FinShape: Shape {
+        func path(in rect: CGRect) -> Path {
+            var path = Path()
+            path.move(to: RocketIcon.point(0.50, 0.26, in: rect))
+            path.addLine(to: RocketIcon.point(0.28, 0.02, in: rect))
+            path.addLine(to: RocketIcon.point(0.12, 0.02, in: rect))
+            path.addLine(to: RocketIcon.point(0.22, 0.30, in: rect))
+            path.closeSubpath()
+            return path
+        }
+    }
+
+    // the engine nozzle: a small trapezoid behind the body
+    private struct NozzleShape: Shape {
+        func path(in rect: CGRect) -> Path {
+            var path = Path()
+            path.move(to: RocketIcon.point(0.21, 0.34, in: rect))
+            path.addLine(to: RocketIcon.point(0.07, 0.28, in: rect))
+            path.addLine(to: RocketIcon.point(0.07, 0.72, in: rect))
+            path.addLine(to: RocketIcon.point(0.21, 0.66, in: rect))
             path.closeSubpath()
             return path
         }

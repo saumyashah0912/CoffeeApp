@@ -7,7 +7,7 @@ struct ProfileView: View {
     @StateObject var viewModel = ProfileViewModel()
     @EnvironmentObject var session: SessionViewModel
     @EnvironmentObject var cart: CartViewModel
-    @State var didReorder = false
+    @Environment(\.scenePhase) var scenePhase
 
     var body: some View {
         ScrollView {
@@ -46,6 +46,7 @@ struct ProfileView: View {
                 Button {
                     Task {
                         await session.logout()
+                        cart.clear()        // the next person to log in must not see this cart
                     }
                 } label: {
                     Text("Log out")
@@ -65,7 +66,15 @@ struct ProfileView: View {
         .navigationTitle("")
         .tint(Color.ink)
         .task {
-            await viewModel.loadOrders(userId: session.currentUser?.id)
+            await viewModel.keepRefreshing(userId: session.currentUser?.id, limit: 2)   // only the 2 newest
+        }
+        // when the app comes back to the front, check the orders straight away
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                Task {
+                    await viewModel.loadOrders(userId: session.currentUser?.id, limit: 2)
+                }
+            }
         }
     }
 
@@ -111,10 +120,11 @@ struct ProfileView: View {
                 sectionLabel("RECENT ORDERS")
                 Spacer()
                 if !viewModel.orders.isEmpty {
-                    Button {
-                        orderAgain()
+                    // opens the list of every order so far
+                    NavigationLink {
+                        AllOrdersView()
                     } label: {
-                        Text(didReorder ? "Added to cart" : "Order again")
+                        Text("See all")
                             .font(.dm(12, .medium))
                             .foregroundColor(.ink)
                             .underline()
@@ -189,19 +199,5 @@ struct ProfileView: View {
             .padding(.horizontal, 16)
             .frame(height: 50)
         }
-    }
-
-    // MARK: - Actions
-
-    // puts the items of the latest order back in the cart
-    func orderAgain() {
-        guard let latest = viewModel.orders.first else { return }
-
-        for item in latest.items {
-            guard let product = Product.find(item.productId) else { continue }
-            let size = ProductSize.all.first { $0.name == item.size } ?? ProductSize.all[0]
-            cart.add(product: product, size: size, quantity: item.quantity)
-        }
-        didReorder = true
     }
 }

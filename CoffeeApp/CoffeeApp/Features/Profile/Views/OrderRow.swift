@@ -9,7 +9,7 @@ struct OrderRow: View {
             // up to two overlapping stickers
             HStack(spacing: -14) {
                 ForEach(Array(order.items.prefix(2).enumerated()), id: \.offset) { index, item in
-                    DrinkSticker(productId: item.productId)
+                    DrinkSticker(productId: item.productId, imageUrl: item.product.imageUrl)
                         .padding(4)
                         .frame(width: 44, height: 44)
                         .background(Color.appBackground)
@@ -19,13 +19,15 @@ struct OrderRow: View {
             }
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(order.items.map { $0.name }.joined(separator: ", "))
+                Text(order.items.map { $0.product.name }.joined(separator: ", "))
                     .font(.dm(15, .medium))
                     .foregroundColor(.ink)
                     .lineLimit(1)
-                Text("\(dateText) · #\(order.orderNumber ?? 0)")
+                Text("\(dateText) · #\(order.orderNumber) · \(order.statusText)")
                     .font(.dm(12))
                     .foregroundColor(.mutedText)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
 
             Spacer(minLength: 8)
@@ -44,9 +46,6 @@ struct OrderRow: View {
 
     // for example "26 Nov"
     var dateText: String {
-        if let date = order.createdAt {
-            return date.formatted(.dateTime.day().month())
-        }
-        return ""
+        return order.placedAt.formatted(.dateTime.day().month())
     }
 }

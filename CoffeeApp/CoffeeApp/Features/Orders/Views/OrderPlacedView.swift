@@ -2,9 +2,20 @@ import SwiftUI
 
 // Full-screen "order placed" screen. The picture at the top is the same for every order.
 struct OrderPlacedView: View {
-    var order: Order
+    @StateObject var tracker: OrderTracker
     @Binding var selectedTab: AppTab
     @Environment(\.dismiss) var dismiss
+    @Environment(\.scenePhase) var scenePhase
+
+    init(order: Order, selectedTab: Binding<AppTab>) {
+        _tracker = StateObject(wrappedValue: OrderTracker(order: order))
+        _selectedTab = selectedTab
+    }
+
+    // always the latest copy of the order (its status changes when it is delivered)
+    var order: Order {
+        return tracker.order
+    }
 
     var body: some View {
         ScrollView {
@@ -41,6 +52,17 @@ struct OrderPlacedView: View {
         .ignoresSafeArea(edges: .top)
         .safeAreaInset(edge: .bottom) {
             buttons
+        }
+        // check the status every 10 seconds, and again when the app comes back to the front
+        .task {
+            await tracker.keepRefreshing()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                Task {
+                    await tracker.refresh()
+                }
+            }
         }
     }
 
@@ -130,21 +152,21 @@ struct OrderPlacedView: View {
 
     var itemsCard: some View {
         VStack(spacing: 12) {
-            ForEach(Array(order.items.enumerated()), id: \.offset) { index, item in
+            ForEach(order.items) { item in
                 HStack(spacing: 12) {
                     ZStack {
                         RoundedRectangle(cornerRadius: 15)
-                            .fill(Color(hex: Product.find(item.productId)?.tileColorHex ?? "FFE066"))
-                        DrinkSticker(productId: item.productId)
+                            .fill(Color(hex: item.product.tileColorHex))
+                        DrinkSticker(productId: item.productId, imageUrl: item.product.imageUrl)
                             .padding(3)
                     }
                     .frame(width: 46, height: 46)
 
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(item.name)
+                        Text(item.product.name)
                             .font(.dm(15, .bold))
-                        if Product.find(item.productId)?.isDrink ?? false {
-                            Text(detailLine(for: item))
+                        if item.product.isDrink {
+                            Text(item.detailText)
                                 .font(.dm(12))
                                 .foregroundColor(.mutedText)
                                 .lineLimit(1)
@@ -166,30 +188,32 @@ struct OrderPlacedView: View {
         .clipShape(RoundedRectangle(cornerRadius: 28))
     }
 
-    // for example "Medium · Regular milk · Extra cocoa"
-    func detailLine(for item: OrderItem) -> String {
-        if let details = item.details, !details.isEmpty {
-            return "\(item.size) · \(details)"
-        }
-        return item.size
-    }
-
     var summaryCard: some View {
         VStack(spacing: 12) {
             HStack {
                 Text("order no.").foregroundColor(.mutedText)
                 Spacer()
-                Text("#\(order.orderNumber ?? 0)").font(.dm(14, .heavy))
+                Text("#\(order.orderNumber)").font(.dm(14, .heavy))
             }
             HStack {
-                Text("ready in").foregroundColor(.mutedText)
+                Text(order.isDelivered ? "status" : "ready in").foregroundColor(.mutedText)
                 Spacer()
-                Text("about 10 min")
-                    .font(.dm(13, .bold))
-                    .padding(.horizontal, 12)
-                    .frame(height: 26)
-                    .background(Color.tileMint)
-                    .clipShape(Capsule())
+                // counts down to the delivery time the database chose
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    Text(statusText(now: context.date))
+                        .font(.dm(13, .bold))
+                        .padding(.horizontal, 12)
+                        .frame(height: 26)
+                        .background(order.isDelivered ? Color.lime : Color.tileMint)
+                        .clipShape(Capsule())
+                }
+            }
+            if order.discount > 0 {
+                HStack {
+                    Text(order.couponCode.map { "\($0) discount" } ?? "discount").foregroundColor(.mutedText)
+                    Spacer()
+                    Text("−₹\(order.discount)").font(.dm(14, .bold))
+                }
             }
             DashedDivider()
             HStack(alignment: .firstTextBaseline) {
@@ -203,6 +227,22 @@ struct OrderPlacedView: View {
         .padding(18)
         .background(Color.white)
         .clipShape(RoundedRectangle(cornerRadius: 28))
+    }
+
+    // "Delivered", or how long is left until the delivery time the database set
+    func statusText(now: Date) -> String {
+        if order.isDelivered {
+            return "Delivered"
+        }
+        guard let deliverAt = order.deliverAt else {
+            return "about \(order.deliveryMinutes) min"
+        }
+        let secondsLeft = deliverAt.timeIntervalSince(now)
+        if secondsLeft <= 0 {
+            return "any moment now"       // only the database can mark it as delivered
+        }
+        let minutes = Int((secondsLeft / 60).rounded(.up))
+        return "about \(minutes) min"
     }
 
     var buttons: some View {

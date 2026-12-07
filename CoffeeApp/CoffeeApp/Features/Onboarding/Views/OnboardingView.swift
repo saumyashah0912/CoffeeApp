@@ -11,16 +11,13 @@ struct OnboardingView: View {
             bottomSheet
         }
         .background(Color.appBackground.ignoresSafeArea())
-        .background(alignment: .top) {
-            // keeps the yellow going behind the status bar
-            Color.tileYellow.ignoresSafeArea(edges: .top).frame(height: 200)
-        }
     }
 
     // mascot on a pale circle, on the yellow background
     var poster: some View {
         ZStack {
-            Color.tileYellow
+            // the yellow runs all the way to the top of the screen, behind the status bar
+            Color.tileYellow.ignoresSafeArea(edges: .top)
 
             GeometryReader { geometry in
                 let diameter = min(geometry.size.width - 32, geometry.size.height - 20)

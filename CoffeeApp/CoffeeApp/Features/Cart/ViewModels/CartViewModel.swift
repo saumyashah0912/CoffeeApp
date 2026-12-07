@@ -51,6 +51,22 @@ class CartViewModel: ObservableObject {
     }
     private var isPlacingOrder = false
 
+    // The coupon won in the game. It is kept until the order is placed, so the customer can
+    // remove it from the cart and apply it again. Saved on the phone like hasPlayedGame.
+    private static let wonCouponKey = "beanTossWonCoupon"
+    @Published var wonCoupon: Coupon? {
+        didSet { UserDefaults.standard.set(wonCoupon?.code, forKey: CartViewModel.wonCouponKey) }
+    }
+
+    init() {
+        // coming back to the app: a won coupon is applied again
+        if let code = UserDefaults.standard.string(forKey: CartViewModel.wonCouponKey),
+           let coupon = Coupon.gameCoupon(code: code) {
+            wonCoupon = coupon
+            appliedCoupon = coupon
+        }
+    }
+
     // MARK: - Totals
     // These are only a preview for the cart screen. When the order is placed,
     // the database works out the real subtotal, discount, tax and total.
@@ -194,11 +210,18 @@ class CartViewModel: ObservableObject {
 
     // A coupon won in the game
     func applyGameCoupon(_ coupon: Coupon) {
+        wonCoupon = coupon
         appliedCoupon = coupon
     }
 
+    // Takes the coupon off the cart. The customer still owns it (wonCoupon) until they order.
     func removeCoupon() {
         appliedCoupon = nil
+    }
+
+    // Puts the won coupon back on the cart
+    func reapplyWonCoupon() {
+        appliedCoupon = wonCoupon
     }
 
     // MARK: - Placing the order
@@ -222,6 +245,7 @@ class CartViewModel: ObservableObject {
             order.items = items         // the lines that were just bought
             items = []
             appliedCoupon = nil
+            wonCoupon = nil             // the coupon is used up
             hasPlayedGame = false       // an order was placed, so the game is unlocked again
             return order
         } catch {

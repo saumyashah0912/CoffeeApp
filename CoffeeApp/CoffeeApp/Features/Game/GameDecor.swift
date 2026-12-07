@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Decoration for the game screens: sparkles, squiggles, confetti and a cup with falling beans.
+// Decoration for the game screens: a few sparkles and coffee beans around soft circles.
 // All drawn with shapes, no images.
 
 // A four-point sparkle star
@@ -18,25 +18,8 @@ struct SparkleShape: Shape {
     }
 }
 
-// A wavy line
-struct SquiggleShape: Shape {
-    func path(in rect: CGRect) -> Path {
-        var p = Path()
-        let waves = 3
-        let step = rect.width / CGFloat(waves * 2)
-        p.move(to: CGPoint(x: rect.minX, y: rect.midY))
-        for i in 0..<(waves * 2) {
-            let endX = rect.minX + step * CGFloat(i + 1)
-            let controlY = i % 2 == 0 ? rect.minY : rect.maxY
-            p.addQuadCurve(to: CGPoint(x: endX, y: rect.midY),
-                           control: CGPoint(x: endX - step / 2, y: controlY))
-        }
-        return p
-    }
-}
-
-// Soft circles, twinkling sparkles, squiggles and confetti. Put it behind the content of a screen.
-// `lively` adds extra confetti and sparkles (used when the player won something).
+// Soft circles, a few twinkling sparkles and scattered coffee beans. Put it behind the content.
+// `lively` adds one more sparkle and bean (used when the player scored well).
 struct GameDecor: View {
     var lively = false
     @State private var twinkle = false
@@ -54,26 +37,17 @@ struct GameDecor: View {
                     .frame(width: w * 0.64, height: w * 0.64)
                     .position(x: w / 2, y: h * 0.52)
 
-                sparkle(size: 36, fill: .white).position(x: w * 0.14, y: h * 0.30)
-                sparkle(size: 22, fill: .tomato).position(x: w * 0.86, y: h * 0.72)
-                sparkle(size: 18, fill: .lime).position(x: w * 0.82, y: h * 0.30)
-                sparkle(size: 14, fill: .white).position(x: w * 0.22, y: h * 0.80)
+                sparkle(size: 30, fill: .white).position(x: w * 0.14, y: h * 0.34)
+                sparkle(size: 20, fill: .tomato).position(x: w * 0.87, y: h * 0.64)
+                sparkle(size: 16, fill: .lime).position(x: w * 0.80, y: h * 0.32)
 
-                squiggle(.tomato).position(x: w * 0.24, y: h * 0.14).rotationEffect(.degrees(-12))
-                squiggle(.ink.opacity(0.7)).position(x: w * 0.80, y: h * 0.86).rotationEffect(.degrees(8))
-
-                confetti(.tomato, angle: -60).position(x: w * 0.10, y: h * 0.58)
-                confetti(.lime, angle: -30).position(x: w * 0.90, y: h * 0.50)
-                confetti(.tileLilac, angle: 40).position(x: w * 0.74, y: h * 0.16)
+                bean(angle: -35).position(x: w * 0.13, y: h * 0.64)
+                bean(angle: 30).position(x: w * 0.88, y: h * 0.46)
+                bean(angle: 70).position(x: w * 0.76, y: h * 0.86)
 
                 if lively {
-                    sparkle(size: 26, fill: .white).position(x: w * 0.88, y: h * 0.14)
-                    sparkle(size: 16, fill: .tomato).position(x: w * 0.12, y: h * 0.44)
-                    sparkle(size: 20, fill: .lime).position(x: w * 0.30, y: h * 0.88)
-                    confetti(.tomato, angle: 25).position(x: w * 0.66, y: h * 0.90)
-                    confetti(.lime, angle: -50).position(x: w * 0.34, y: h * 0.10)
-                    confetti(.white, angle: 70).position(x: w * 0.92, y: h * 0.88)
-                    confetti(.tileLilac, angle: -20).position(x: w * 0.06, y: h * 0.80)
+                    sparkle(size: 14, fill: .white).position(x: w * 0.22, y: h * 0.84)
+                    bean(angle: -15).position(x: w * 0.28, y: h * 0.90)
                 }
             }
         }
@@ -94,21 +68,15 @@ struct GameDecor: View {
             .rotationEffect(.degrees(twinkle ? 8 : -8))
     }
 
-    func squiggle(_ color: Color) -> some View {
-        SquiggleShape()
-            .stroke(color, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
-            .frame(width: 54, height: 14)
-    }
-
-    func confetti(_ color: Color, angle: Double) -> some View {
-        Capsule().fill(color)
-            .overlay(Capsule().stroke(Color.ink, lineWidth: 1.5))
-            .frame(width: 16, height: 7)
+    func bean(angle: Double) -> some View {
+        CoffeeBeanView()
+            .scaleEffect(0.65)
             .rotationEffect(.degrees(angle))
+            .opacity(0.9)
     }
 }
 
-// A cup with a few coffee beans dropping towards it. Used on the intro screen.
+// A cup in the middle with a few coffee beans dropping towards it. Used on the intro screen.
 struct CupWithBeans: View {
     @State private var drop = false
 
@@ -129,6 +97,8 @@ struct CupWithBeans: View {
         }
     }
 
+    // The frame is exactly as wide as the cup, so the cup sits in the middle.
+    // The handle sticks out to the right without moving the cup.
     var cup: some View {
         let w: CGFloat = 130
         let rimH = w * 0.3
@@ -164,6 +134,6 @@ struct CupWithBeans: View {
                 .shadow(color: Palette.coffee.opacity(0.18), radius: 8, y: 6)
                 .offset(y: rimH / 2)
         }
-        .frame(width: w * 1.3, height: rimH / 2 + bodyH, alignment: .topLeading)
+        .frame(width: w, height: rimH / 2 + bodyH, alignment: .topLeading)
     }
 }

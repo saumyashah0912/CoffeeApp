@@ -5,7 +5,7 @@ struct CartView: View {
     @EnvironmentObject var session: SessionViewModel
     @Binding var selectedTab: AppTab
 
-    @State var showCouponSheet = false
+    @State var showGame = false
     @State var placedOrder: Order?          // set when the order is saved -> shows the success screen
 
     var body: some View {
@@ -35,9 +35,8 @@ struct CartView: View {
                 slideToPay
             }
         }
-        .sheet(isPresented: $showCouponSheet) {
-            CouponSheetView()
-                .presentationDetents([.medium])
+        .fullScreenCover(isPresented: $showGame) {
+            GameFlowView()
         }
         .fullScreenCover(item: $placedOrder) { order in
             OrderPlacedView(order: order, selectedTab: $selectedTab)
@@ -127,13 +126,18 @@ struct CartView: View {
                         .clipShape(Circle())
 
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("\(coupon.code) applied")
+                        Text("Hurrahhh! \(coupon.percentOff)% coupon applied")
                             .font(.dm(15, .heavy))
-                        Text("You save ₹\(cart.discount) on this order")
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                        Text("\(coupon.code) · You save ₹\(cart.discount) on this order")
                             .font(.dm(12, .medium))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                     }
-                    Spacer()
+                    Spacer(minLength: 4)
 
+                    // remove it for now. You can apply it again until the order is placed.
                     Button {
                         cart.removeCoupon()
                     } label: {
@@ -141,6 +145,7 @@ struct CartView: View {
                             .font(.system(size: 14, weight: .bold))
                             .frame(width: 44, height: 44)
                     }
+                    .accessibilityLabel("Remove coupon")
                 }
                 .foregroundColor(.ink)
                 .padding(.leading, 12)
@@ -148,51 +153,116 @@ struct CartView: View {
                 .frame(height: 64)
                 .background(Color.lime)
                 .clipShape(Capsule())
+            } else if let won = cart.wonCoupon {
+                reapplyBanner(won)
             } else {
-                Button {
-                    showCouponSheet = true
-                } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: "tag")
-                            .font(.system(size: 20, weight: .semibold))
-                            .frame(width: 44, height: 44)
-                            .background(Color.white)
-                            .clipShape(Circle())
-
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("apply coupon")
-                                .font(.dm(16, .heavy))
-                            Text(cart.bestSaving > 0 ? "save up to ₹\(cart.bestSaving) on this order" : "Got a code? Save on this order")
-                                .font(.dm(12, .semibold))
-                                .foregroundColor(Color.ink.opacity(0.75))
-                        }
-                        Spacer()
-
-                        HStack(spacing: 4) {
-                            Text("view")
-                            Image(systemName: "chevron.right").font(.system(size: 11, weight: .heavy))
-                        }
-                        .font(.dm(13, .heavy))
-                        .foregroundColor(.cream)
-                        .padding(.horizontal, 16)
-                        .frame(height: 40)
-                        .background(Color.ink)
-                        .clipShape(Capsule())
-                    }
-                    .foregroundColor(.ink)
-                    .padding(.horizontal, 16)
-                    .frame(height: 76)
-                    .background(Color.couponBlue)
-                    .clipShape(RoundedRectangle(cornerRadius: 28))
-                    // dashed "ticket" edge inside the card
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 22)
-                            .stroke(Color.ink.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
-                            .padding(5)
-                    )
-                }
+                playBanner
             }
         }
+    }
+
+    // Shown after the won coupon was removed from the cart: tap apply to put it back
+    func reapplyBanner(_ coupon: Coupon) -> some View {
+        Button {
+            cart.reapplyWonCoupon()
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "tag")
+                    .font(.system(size: 20, weight: .semibold))
+                    .frame(width: 44, height: 44)
+                    .background(Color.white)
+                    .clipShape(Circle())
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("\(coupon.percentOff)% coupon is waiting")
+                        .font(.dm(16, .heavy))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    Text("\(coupon.code) · apply before you order")
+                        .font(.dm(12, .semibold))
+                        .foregroundColor(Color.ink.opacity(0.75))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+                Spacer(minLength: 4)
+
+                Text("apply")
+                    .font(.dm(13, .heavy))
+                    .foregroundColor(.cream)
+                    .padding(.horizontal, 14)
+                    .frame(height: 40)
+                    .background(Color.ink)
+                    .clipShape(Capsule())
+            }
+            .foregroundColor(.ink)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .frame(minHeight: 76)
+            .background(Color.couponBlue)
+            .clipShape(RoundedRectangle(cornerRadius: 28))
+            .overlay(
+                RoundedRectangle(cornerRadius: 22)
+                    .stroke(Color.ink.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                    .padding(5)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    // "play & win a discount" banner that opens the Bean Toss game.
+    // Greyed out after a play, until the next order is placed.
+    var playBanner: some View {
+        let locked = cart.hasPlayedGame
+
+        return Button {
+            showGame = true
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "gamecontroller")
+                    .font(.system(size: 20, weight: .semibold))
+                    .frame(width: 44, height: 44)
+                    .background(Color.white)
+                    .clipShape(Circle())
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(locked ? "game played" : "play & win a discount")
+                        .font(.dm(16, .heavy))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    Text(locked ? "Order to play again." : "score big, save up to 30%")
+                        .font(.dm(12, .semibold))
+                        .foregroundColor(Color.ink.opacity(0.75))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+                Spacer(minLength: 4)
+
+                HStack(spacing: 4) {
+                    Text(locked ? "played" : "play")
+                    Image(systemName: locked ? "checkmark" : "chevron.right").font(.system(size: 11, weight: .heavy))
+                }
+                .font(.dm(13, .heavy))
+                .foregroundColor(.cream)
+                .padding(.horizontal, 16)
+                .frame(height: 40)
+                .background(Color.ink)
+                .clipShape(Capsule())
+            }
+            .foregroundColor(.ink)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .frame(minHeight: 76)
+            .background(Color.couponBlue)
+            .clipShape(RoundedRectangle(cornerRadius: 28))
+            // dashed "ticket" edge inside the card
+            .overlay(
+                RoundedRectangle(cornerRadius: 22)
+                    .stroke(Color.ink.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                    .padding(5)
+            )
+        }
+        .buttonStyle(.plain)
+        .allowsHitTesting(!locked)      // already played for this order
     }
 
     var billCard: some View {
@@ -252,10 +322,10 @@ struct CartView: View {
     // MARK: - Actions
 
     func pay() async {
-        guard let userId = session.currentUser?.id else {
+        guard session.currentUser != nil else {
             cart.errorMessage = "Please log in again."
             return
         }
-        placedOrder = await cart.placeOrder(userId: userId)
+        placedOrder = await cart.placeOrder()
     }
 }

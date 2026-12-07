@@ -88,12 +88,6 @@ struct LoginView: View {
             .lineLimit(1)
             .padding(.top, 24)
 
-            Text("Add your number and name, that's all we need.")
-                .font(.dm(15))
-                .foregroundColor(.mutedText)
-                .multilineTextAlignment(.center)
-                .padding(.top, 10)
-
             VStack(spacing: 12) {
                 InputField(label: "mobile number", placeholder: "98765 43210", text: $viewModel.phone, prefix: "+91", keyboard: .numberPad)
                 InputField(label: "your name", placeholder: "What should we call you?", text: $viewModel.name)
