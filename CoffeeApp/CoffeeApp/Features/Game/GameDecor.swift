@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Decoration for the game screens: a few sparkles and coffee beans around soft circles.
+// Decoration for the game screens: a couple of sparkles (and a bean) around soft circles.
 // All drawn with shapes, no images.
 
 // A four-point sparkle star
@@ -18,10 +18,13 @@ struct SparkleShape: Shape {
     }
 }
 
-// Soft circles, a few twinkling sparkles and scattered coffee beans. Put it behind the content.
-// `lively` adds one more sparkle and bean (used when the player scored well).
+// Soft circles, two twinkling sparkles and (optionally) one coffee bean. Put it behind the content.
+// It is kept small on purpose, so the screen does not feel busy.
+// The intro screen turns the bean off because the cup already has beans falling into it.
+// The result screen turns everything off and keeps only the soft circles.
 struct GameDecor: View {
-    var lively = false
+    var showSparkles = true
+    var showBean = true
     @State private var twinkle = false
 
     var body: some View {
@@ -37,17 +40,13 @@ struct GameDecor: View {
                     .frame(width: w * 0.64, height: w * 0.64)
                     .position(x: w / 2, y: h * 0.52)
 
-                sparkle(size: 30, fill: .white).position(x: w * 0.14, y: h * 0.34)
-                sparkle(size: 20, fill: .tomato).position(x: w * 0.87, y: h * 0.64)
-                sparkle(size: 16, fill: .lime).position(x: w * 0.80, y: h * 0.32)
+                if showSparkles {
+                    sparkle(size: 26, fill: .white).position(x: w * 0.13, y: h * 0.46)
+                    sparkle(size: 20, fill: .tomato).position(x: w * 0.87, y: h * 0.64)
+                }
 
-                bean(angle: -35).position(x: w * 0.13, y: h * 0.64)
-                bean(angle: 30).position(x: w * 0.88, y: h * 0.46)
-                bean(angle: 70).position(x: w * 0.76, y: h * 0.86)
-
-                if lively {
-                    sparkle(size: 14, fill: .white).position(x: w * 0.22, y: h * 0.84)
-                    bean(angle: -15).position(x: w * 0.28, y: h * 0.90)
+                if showBean {
+                    bean(angle: 30).position(x: w * 0.86, y: h * 0.40)
                 }
             }
         }

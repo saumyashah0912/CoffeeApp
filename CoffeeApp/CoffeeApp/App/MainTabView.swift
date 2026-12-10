@@ -33,6 +33,7 @@ struct MainTabView: View {
         .task {
             await products.load()
             await cart.load()
+            await cart.loadOrderCount()
             await cart.loadOpenGame()
         }
     }

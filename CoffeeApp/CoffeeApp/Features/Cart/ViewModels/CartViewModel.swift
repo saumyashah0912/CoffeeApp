@@ -86,7 +86,9 @@ class CartViewModel: ObservableObject {
     }
 
     // money taken off by the coupon (0 if there is no coupon)
-    var discount: Int {
+    var couponDiscount: Int {
+        // only 1 discount at a time: the free coffee reward pauses coupons
+        if isFreeCoffeeOrder { return 0 }
         guard let coupon = appliedCoupon else { return 0 }
         if subtotal < coupon.minimumOrder { return 0 }
         if coupon.percentOff > 0 {
@@ -95,8 +97,60 @@ class CartViewModel: ObservableObject {
         return coupon.flatOff
     }
 
+    // Coupon plus the free coffee, never more than the subtotal
+    var discount: Int {
+        return min(subtotal, couponDiscount + freeCoffeeDiscount)
+    }
+
+    var hasCouponDiscount: Bool {
+        return couponDiscount > 0
+    }
+
     var hasDiscount: Bool {
         return discount > 0
+    }
+
+    // MARK: - Cup streak
+    // Every order adds a cup. After 6 cups a free coffee is unlocked. The next order gets the
+    // cheapest drink in the cart for free, and then the streak starts again at 0.
+    // So one round is 7 orders: 6 to earn the reward and the 7th one that uses it.
+
+    static let cupsForFreeCoffee = 6
+
+    // Orders placed so far (read from the database, +1 each time an order is placed)
+    @Published var ordersPlaced = 0
+
+    // cups collected towards the free coffee (0 to 6)
+    var cupsCollected: Int {
+        return ordersPlaced % (CartViewModel.cupsForFreeCoffee + 1)
+    }
+
+    // 6 cups are collected: the order being placed now gets the free coffee
+    var isFreeCoffeeOrder: Bool {
+        return cupsCollected == CartViewModel.cupsForFreeCoffee
+    }
+
+    // The cheapest drink in the cart is free (one cup). 0 when no free coffee is unlocked.
+    var freeCoffeeDiscount: Int {
+        guard isFreeCoffeeOrder else { return 0 }
+        return items.filter { $0.product.isDrink }.map { $0.unitPrice }.min() ?? 0
+    }
+
+    var hasFreeCoffee: Bool {
+        return freeCoffeeDiscount > 0
+    }
+
+    // Counts this customer's orders (the database only lets them see their own).
+    func loadOrderCount() async {
+        do {
+            let response = try await supabase
+                .from("orders")
+                .select("id", head: true, count: .exact)
+                .execute()
+            ordersPlaced = response.count ?? ordersPlaced
+        } catch {
+            print("load order count error: \(error)")
+        }
     }
 
     // 5% GST
@@ -134,6 +188,7 @@ class CartViewModel: ObservableObject {
         gameStarted = false
         gameError = ""
         errorMessage = ""
+        ordersPlaced = 0
     }
 
     // MARK: - Changing the cart
@@ -312,7 +367,9 @@ class CartViewModel: ObservableObject {
 
         // the coupon code we send (nil when there is none). The database only accepts a BEAN
         // code if the open play earned exactly that code, otherwise the discount is 0.
-        let sentCode = appliedCoupon?.code
+        // (nothing is sent on a free-coffee order, only 1 discount can be used at a time)
+        let isFreeOrder = isFreeCoffeeOrder
+        let sentCode = isFreeOrder ? nil : appliedCoupon?.code
 
         do {
             var order: Order = try await supabase
@@ -324,8 +381,11 @@ class CartViewModel: ObservableObject {
             order.couponRequested = sentCode
             items = []
             appliedCoupon = nil
-            gameResult = nil            // placing an order closes the open play,
-            gameStarted = false         // so the game can be played again
+            ordersPlaced += 1           // one more cup on the streak (after the free-coffee order it is back to 0)
+            if !isFreeOrder {
+                gameResult = nil        // placing an order closes the open play,
+                gameStarted = false     // so the game can be played again
+            }                           // (a free-coffee order leaves a won coupon for the next order)
             return order
         } catch {
             errorMessage = error.friendlyMessage

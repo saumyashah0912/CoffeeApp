@@ -44,7 +44,7 @@ struct GameFlowView: View {
         VStack(spacing: 0) {
             ZStack {
                 Color.tileLilac
-                GameDecor()
+                GameDecor(showBean: false)
                 VStack {
                     HStack {
                         Button { dismiss() } label: {
@@ -129,7 +129,7 @@ struct GameFlowView: View {
         return VStack(spacing: 0) {
             ZStack {
                 (score >= 20 ? Color.tileYellow : Color.tileLilac)
-                GameDecor(lively: score >= 20)
+                GameDecor(showSparkles: false, showBean: false)
                 VStack(spacing: 4) {
                     Spacer()
                     Text(headline(for: score))

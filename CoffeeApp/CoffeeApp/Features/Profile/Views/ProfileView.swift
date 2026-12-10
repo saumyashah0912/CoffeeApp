@@ -17,8 +17,14 @@ struct ProfileView: View {
                     .foregroundColor(.ink)
                     .padding(.top, 4)
 
-                userCard
-                    .padding(.top, 14)
+                // tapping the user card opens the personal info page
+                NavigationLink {
+                    PersonalInfoView()
+                } label: {
+                    userCard
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 14)
 
                 recentOrders
                     .padding(.top, 22)
@@ -87,7 +93,7 @@ struct ProfileView: View {
                 .font(.dm(20, .bold))
                 .foregroundColor(.ink)
                 .frame(width: 60, height: 60)
-                .background(Color(hex: "EFE8DA"))
+                .background(Color.tileLilac)
                 .clipShape(Circle())
 
             VStack(alignment: .leading, spacing: 2) {

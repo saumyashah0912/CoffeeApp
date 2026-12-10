@@ -1,14 +1,8 @@
 import Foundation
 
-// The numbers shown in the two small cards on the Home screen.
-// For now these are fixed example values.
-// Later we can calculate them from the user's real orders.
+// The data shown in the "your usual" card on the Home screen.
+// For now this is a fixed example value.
+// (The cup streak is worked out from the user's real orders, see CartViewModel.)
 struct HomeSummary {
-    var cupsCollected: Int
-    var cupsForFreeDrink: Int
     var usualProductId: String
-
-    var cupsLeft: Int {
-        return cupsForFreeDrink - cupsCollected
-    }
 }

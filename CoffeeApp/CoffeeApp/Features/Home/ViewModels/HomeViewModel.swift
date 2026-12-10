@@ -3,7 +3,7 @@ import Combine
 
 // The data for the Home screen.
 class HomeViewModel: ObservableObject {
-    @Published var summary = HomeSummary(cupsCollected: 4, cupsForFreeDrink: 6, usualProductId: "iced-latte")
+    @Published var summary = HomeSummary(usualProductId: "iced-latte")
 
     // the user's favourite drink (shown in the "your usual" card)
     func usualProduct(in products: [Product]) -> Product? {

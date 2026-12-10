@@ -126,7 +126,9 @@ struct CartView: View {
     // the coupon banner, or the "coupon applied" row once a code is used
     var couponArea: some View {
         VStack {
-            if cart.hasDiscount, let coupon = cart.appliedCoupon {
+            if cart.isFreeCoffeeOrder {
+                freeCoffeeNotice
+            } else if cart.hasCouponDiscount, let coupon = cart.appliedCoupon {
                 HStack(spacing: 12) {
                     Image(systemName: "checkmark")
                         .font(.system(size: 16, weight: .heavy))
@@ -140,7 +142,7 @@ struct CartView: View {
                             .font(.dm(15, .heavy))
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
-                        Text("\(coupon.code) · You save ₹\(cart.discount) on this order")
+                        Text("\(coupon.code) · You save ₹\(cart.couponDiscount) on this order")
                             .font(.dm(12, .medium))
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
@@ -169,6 +171,36 @@ struct CartView: View {
                 playBanner
             }
         }
+    }
+
+    // Shown instead of the coupon / game banners while the free coffee reward is unlocked
+    var freeCoffeeNotice: some View {
+        HStack(spacing: 12) {
+            Image(systemName: cart.hasFreeCoffee ? "checkmark" : "cup.and.saucer.fill")
+                .font(.system(size: 16, weight: .heavy))
+                .foregroundColor(.lime)
+                .frame(width: 40, height: 40)
+                .background(Color.ink)
+                .clipShape(Circle())
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(cart.hasFreeCoffee ? "Free coffee applied" : "Add a coffee to use your reward")
+                    .font(.dm(15, .heavy))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Text("Only 1 discount at a time, coupons are paused")
+                    .font(.dm(12, .medium))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            Spacer(minLength: 4)
+        }
+        .foregroundColor(.ink)
+        .padding(.horizontal, 12)
+        .frame(height: 64)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.tileLilac)
+        .clipShape(Capsule())
     }
 
     // Shown after the won coupon was removed from the cart: tap apply to put it back
@@ -278,8 +310,11 @@ struct CartView: View {
     var billCard: some View {
         VStack(spacing: 10) {
             billRow(title: "subtotal", value: "₹\(cart.subtotal)")
-            if cart.hasDiscount {
-                billRow(title: "coupon discount", value: "−₹\(cart.discount)")
+            if cart.hasFreeCoffee {
+                billRow(title: "free coffee reward", value: "−₹\(cart.freeCoffeeDiscount)")
+            }
+            if cart.hasCouponDiscount {
+                billRow(title: "coupon discount", value: "−₹\(cart.couponDiscount)")
             }
             billRow(title: "taxes (5% GST)", value: "₹\(cart.tax)")
 
