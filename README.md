@@ -1,15 +1,23 @@
-# CoffeeApp ☕
+# CoffeeApp 
 
 Hi, I'm Saumya Shah. This is my first iOS app: a coffee ordering app I designed screen by screen and then built with SwiftUI and Supabase. I'd love to hear what you think. https://www.linkedin.com/in/saumya-shah-9b957a306/)
 
 You log in with your phone number, customise your drink, play a short game to win a discount, slide to pay, and follow your order until it's delivered. Regular customers get a free coffee on every seventh order.
 
-<!-- Add 3-4 screenshots or a short screen recording here:
-![Onboarding](screenshots/onboarding.png)
-![Menu](screenshots/menu.png)
-![Bean Toss game](screenshots/game.png)
-![Order placed](screenshots/order-placed.png)
--->
+
+##  App Screenshots
+
+<p align="center">
+  <img src="Screenshots/onboarding.PNG" width="250" />
+  <img src="Screenshots/home.PNG" width="250" />
+  <img src="Screenshots/menu.PNG" width="250" />
+</p>
+
+<p align="center">
+  <img src="Screenshots/game_result.PNG" width="250" />
+  <img src="Screenshots/order_placed.PNG" width="250" />
+</p>
+
 
 ## Why I built it
 
