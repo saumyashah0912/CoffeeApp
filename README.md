@@ -1,6 +1,6 @@
 # CoffeeApp 
 
-Hi, I'm Saumya Shah. This is my first iOS app: a coffee ordering app I designed screen by screen and then built with SwiftUI and Supabase. I'd love to hear what you think. https://www.linkedin.com/in/saumya-shah-9b957a306/)
+Hi, I'm Saumya Shah. This is my first iOS app: a coffee ordering app I designed screen by screen and then built with SwiftUI and Supabase. I'd love to hear what you think. https://www.linkedin.com/in/saumya-shah-9b957a306/
 
 You log in with your phone number, customise your drink, play a short game to win a discount, slide to pay, and follow your order until it's delivered. Regular customers get a free coffee on every seventh order.
 
@@ -42,7 +42,7 @@ A few decisions came out of that:
 
 ## How it's built
 
-The app is written in SwiftUI and organised by feature, with a simple structure of models, views and view models. Supabase provides the backend: phone login, a Postgres database and a scheduled job for delivery. The database setup is in the `supabase/` folder.
+The app is written in SwiftUI and organised by feature, with a simple structure of models, views and view models. Supabase provides the backend: phone login, a Postgres database and a scheduled job for delivery.
 
 | Table | What it stores |
 |---|---|
